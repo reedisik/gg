@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ro" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Sere Aeroponice — Monitorizare</title>
+  <meta name="description" content="Monitorizare în timp real pentru mai multe sere aeroponice ESP32">
+  <meta name="theme-color" content="#0f1714">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Ecran autentificare (conturi locale, salvate pe dispozitiv) -->
+  <section class="auth" id="authView" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <svg viewBox="0 0 32 32" width="36" height="36" aria-hidden="true"><path d="M4 28V14L16 5l12 9v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 28v-9m0 0c0-4 3-6 6-6 0 4-3 6-6 6Zm0 0c0-3-2-5-5-5 0 3 2 5 5 5Z" fill="currentColor"/></svg>
+        <div><b>Sere<span>Aero</span></b><p>Monitorizare sere aeroponice</p></div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabLogin" aria-selected="true">Autentificare</button>
+        <button role="tab" id="tabRegister" aria-selected="false">Cont nou</button>
+      </div>
+      <form id="authForm" novalidate>
+        <div class="known" id="knownUsers"></div>
+        <label>Utilizator<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="24"></label>
+        <label>Parolă<input name="password" type="password" autocomplete="current-password" required></label>
+        <label class="reg-only" hidden>Confirmă parola<input name="password2" type="password" autocomplete="new-password"></label>
+        <label class="check"><input type="checkbox" name="remember" checked> Ține-mă minte pe acest dispozitiv</label>
+        <p class="auth-err" id="authErr" role="alert"></p>
+        <button class="btn primary block" id="authSubmit">Intră în cont</button>
+      </form>
+      <p class="hint center">Contul se păstrează online: intri cu același nume și parolă de pe orice telefon sau calculator.</p>
+    </div>
+  </section>
+
+  <div class="shell" id="appShell" hidden>
+    <header class="topbar">
+      <button class="brand" id="homeBtn" aria-label="Toate serele">
+        <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M4 28V14L16 5l12 9v14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 28v-9m0 0c0-4 3-6 6-6 0 4-3 6-6 6Zm0 0c0-3-2-5-5-5 0 3 2 5 5 5Z" fill="currentColor"/></svg>
+        <span>Sere<b>Aero</b></span>
+      </button>
+      <nav class="crumbs" id="crumbs" aria-label="Navigare"></nav>
+      <div class="top-actions">
+        <span class="net" id="netState" title="Stare rețea"></span>
+        <button class="icon-btn" id="installBtn" hidden title="Instalează aplicația">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Instalează</span>
+        </button>
+        <button class="icon-btn" id="themeBtn" title="Schimbă tema" aria-label="Schimbă tema">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="icon-btn" id="accountBtn" title="Cont" aria-label="Cont">
+          <svg viewBox="0 0 24 24" width="18" height="18"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span id="accountName"></span>
+        </button>
+        <button class="icon-btn" id="settingsBtn" title="Setări praguri" aria-label="Setări">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="18" r="2" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+
+  <!-- Dialog: adăugare / editare seră -->
+  <dialog id="greenhouseDlg" class="dlg">
+    <form method="dialog" id="ghForm">
+      <h2 id="ghDlgTitle">Adaugă seră</h2>
+      <label>Nume<input name="name" required maxlength="40" placeholder="Sera 1 — Salată"></label>
+      <label>Locație<input name="location" maxlength="60" placeholder="Cluj-Napoca"></label>
+      <label>Sursă date
+        <select name="source" id="srcSel">
+          <option value="demo">Demo (date simulate)</option>
+          <option value="firebase">Firebase Realtime Database</option>
+          <option value="local">ESP32 local (HTTP în rețeaua Wi-Fi)</option>
+        </select>
+      </label>
+      <div class="src-fields" data-src="firebase">
+        <label>URL bază de date<input name="fbUrl" placeholder="https://proiect-default-rtdb.europe-west1.firebasedatabase.app"></label>
+        <label>ID seră (cale)<input name="fbPath" placeholder="sera1"></label>
+        <label>Token auth (opțional)<input name="fbAuth" type="password" autocomplete="off" placeholder="ID token sau secret DB"></label>
+      </div>
+      <div class="src-fields" data-src="local">
+        <label>Adresă ESP32<input name="localUrl" placeholder="http://192.168.1.50"></label>
+        <label>Interval citire (s)<input name="pollSec" type="number" min="1" max="60" value="3"></label>
+      </div>
+      <p class="hint" id="srcHint"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn ghost danger" id="ghDelete" hidden>Șterge</button>
+        <span class="spacer"></span>
+        <button value="cancel" class="btn ghost" formnovalidate>Anulează</button>
+        <button value="ok" class="btn primary" id="ghSave">Salvează</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog: grafic detaliat -->
+  <dialog id="chartDlg" class="dlg wide">
+    <div class="chart-head">
+      <div>
+        <p class="eyebrow" id="chartGh"></p>
+        <h2 id="chartTitle"></h2>
+      </div>
+      <button class="icon-btn" id="chartClose" aria-label="Închide">✕</button>
+    </div>
+    <div class="chart-stats" id="chartStats"></div>
+    <canvas id="bigChart" height="280"></canvas>
+    <p class="hint">Zona verde = interval optim. Ultimele <span id="chartN"></span> citiri.</p>
+  </dialog>
+
+  <!-- Dialog: praguri -->
+  <dialog id="settingsDlg" class="dlg wide">
+    <form method="dialog" id="thrForm">
+      <h2>Praguri de alarmă</h2>
+      <p class="hint">Se aplică tuturor serelor. Valorile din afara intervalului apar ca alarmă.</p>
+      <div class="thr-grid" id="thrGrid"></div>
+      <label class="check"><input type="checkbox" id="notifChk"> Notificări la alarme</label>
+      <div class="dlg-actions">
+        <button type="button" class="btn ghost" id="thrReset">Valori implicite</button>
+        <span class="spacer"></span>
+        <button value="cancel" class="btn ghost" formnovalidate>Anulează</button>
+        <button value="ok" class="btn primary">Salvează</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Dialog: cont -->
+  <dialog id="accountDlg" class="dlg">
+    <div class="chart-head"><div><p class="eyebrow">Cont online</p><h2 id="accTitle"></h2></div>
+      <button class="icon-btn" id="accClose" aria-label="Închide">✕</button></div>
+    <p class="hint" id="accMeta"></p>
+    <form id="pwForm" novalidate>
+      <h3 class="sub-h">Schimbă parola</h3>
+      <label>Parola actuală<input name="old" type="password" autocomplete="current-password"></label>
+      <label>Parola nouă<input name="new" type="password" autocomplete="new-password"></label>
+      <p class="auth-err" id="pwErr" role="alert"></p>
+      <div class="dlg-actions">
+        <button type="button" class="btn ghost danger" id="accDelete">Șterge contul</button>
+        <span class="spacer"></span>
+        <button type="submit" class="btn ghost">Salvează parola</button>
+      </div>
+    </form>
+    <div class="confirm" id="delConfirm" hidden>
+      <p>Ștergi contul și toate serele lui, de pe toate dispozitivele? Acțiunea nu poate fi anulată.</p>
+      <label>Confirmă cu parola<input id="delPw" type="password" autocomplete="current-password"></label>
+      <p class="auth-err" id="delErr" role="alert"></p>
+      <div class="dlg-actions"><span class="spacer"></span>
+        <button type="button" class="btn ghost" id="delNo">Renunță</button>
+        <button type="button" class="btn primary dangerfill" id="delYes">Da, șterge</button></div>
+    </div>
+    <button class="btn primary block" id="logoutBtn">Ieșire din cont</button>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

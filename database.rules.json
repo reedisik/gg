@@ -1,0 +1,10 @@
+{
+  "rules": {
+    "sere": {
+      "$sera": {
+        "live": { ".read": "auth != null", ".write": "auth != null" },
+        "cmd":  { ".read": "auth != null", ".write": "auth != null" }
+      }
+    }
+  }
+}
